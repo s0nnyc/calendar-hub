@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, joinedload
@@ -13,6 +13,8 @@ from app.normalizer import normalize_events, snapshot_generated_at, snapshot_win
 from app.security import clear_session_cookie, hash_token, require_user, set_session_cookie, verify_token
 
 app = FastAPI(title="Calendar Hub")
+MAX_EVENTS_PER_SNAPSHOT = 10000
+MAX_CONTENT_LENGTH_BYTES = 12 * 1024 * 1024
 
 
 class LoginRequest(BaseModel):
@@ -167,6 +169,7 @@ def bearer_token(authorization: str | None) -> str | None:
 def ingest_snapshot(
     source_slug: str,
     payload: dict[str, Any],
+    request: Request,
     authorization: Annotated[str | None, Header()] = None,
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -174,6 +177,21 @@ def ingest_snapshot(
     token = bearer_token(authorization)
     if not source or not token or not verify_token(token, source.upload_token_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid upload token")
+
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            content_size = int(content_length)
+        except ValueError:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid Content-Length header")
+        if content_size > MAX_CONTENT_LENGTH_BYTES:
+            raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Snapshot payload too large")
+
+    raw_events = payload.get("events")
+    if not isinstance(raw_events, list):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Snapshot events must be an array")
+    if len(raw_events) > MAX_EVENTS_PER_SNAPSHOT:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Too many events in snapshot")
 
     window_start, window_end = snapshot_window(payload)
     generated_at = snapshot_generated_at(payload)

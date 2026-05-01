@@ -27,6 +27,13 @@ function dayLabel(value) {
   return new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(value);
 }
 
+function dateTimeLabel(value) {
+  if (!value) {
+    return "Never";
+  }
+  return new Date(value).toLocaleString();
+}
+
 async function api(path, options = {}) {
   const response = await fetch(path, {
     credentials: "include",
@@ -197,6 +204,9 @@ function SourceSettings({ sources, onChange }) {
               Enabled
             </label>
             <button onClick={() => save(source)}>Save</button>
+            <p className="source-meta">
+              Last sync: {dateTimeLabel(source.lastSuccessAt)} | Events: {source.lastEventCount ?? 0}
+            </p>
           </div>
         );
       })}
@@ -298,4 +308,3 @@ function Root() {
 }
 
 createRoot(document.getElementById("root")).render(<Root />);
-
