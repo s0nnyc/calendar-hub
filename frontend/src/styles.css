@@ -1,0 +1,311 @@
+:root {
+  color: #17202a;
+  background: #f8fafc;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 16px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  border: 0;
+  border-radius: 8px;
+  background: #0f766e;
+  color: white;
+  min-height: 42px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+
+button.ghost {
+  background: #e2e8f0;
+  color: #17202a;
+}
+
+.icon-button {
+  width: 42px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+}
+
+.login-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.login-panel {
+  width: min(100%, 380px);
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+  background: white;
+  border: 1px solid #dbe4ea;
+  border-radius: 8px;
+}
+
+.brand-row,
+.top-bar,
+.top-actions,
+.view-controls,
+.source-strip {
+  display: flex;
+  align-items: center;
+}
+
+.brand-row {
+  gap: 10px;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+label {
+  display: grid;
+  gap: 6px;
+  color: #475569;
+}
+
+input {
+  min-height: 42px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 0 10px;
+  background: white;
+}
+
+.error {
+  color: #b91c1c;
+}
+
+.loading {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+}
+
+.app-shell {
+  min-height: 100vh;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.top-bar {
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.top-actions,
+.view-controls,
+.source-strip {
+  gap: 8px;
+}
+
+.eyebrow {
+  color: #64748b;
+  font-size: 0.8rem;
+}
+
+.view-controls {
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+
+.view-controls .active {
+  background: #134e4a;
+}
+
+.source-strip {
+  flex-wrap: wrap;
+  margin: 8px 0 18px;
+  color: #475569;
+}
+
+.source-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.source-dot i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.day-view > h2,
+.week-day > h2,
+.settings-panel > h2 {
+  font-size: 1rem;
+  margin: 0 0 10px;
+}
+
+.event-list {
+  display: grid;
+  gap: 8px;
+}
+
+.event-block {
+  width: 100%;
+  min-height: 74px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  text-align: left;
+  background: white;
+  color: #17202a;
+  border: 1px solid #dbe4ea;
+  border-left: 6px solid #0f766e;
+  padding: 10px 12px;
+}
+
+.event-time,
+.event-source {
+  color: #64748b;
+  font-size: 0.85rem;
+}
+
+.event-title {
+  font-weight: 700;
+}
+
+.empty {
+  color: #64748b;
+  padding: 14px 0;
+}
+
+.week-view {
+  display: grid;
+  gap: 14px;
+}
+
+.week-day .day-view > h2 {
+  display: none;
+}
+
+.detail-panel,
+.settings-panel {
+  background: white;
+  border: 1px solid #dbe4ea;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 18px;
+}
+
+.detail-panel {
+  position: fixed;
+  inset: auto 12px 12px;
+  max-height: 78vh;
+  overflow: auto;
+  box-shadow: 0 18px 50px rgb(15 23 42 / 20%);
+}
+
+.close-button {
+  float: right;
+}
+
+.source-chip {
+  display: inline-block;
+  color: white;
+  border-radius: 999px;
+  padding: 4px 10px;
+  margin-bottom: 12px;
+}
+
+dl {
+  display: grid;
+  gap: 8px;
+}
+
+dt {
+  color: #64748b;
+  font-size: 0.85rem;
+}
+
+dd {
+  margin: 0 0 8px;
+}
+
+.description {
+  white-space: pre-wrap;
+}
+
+.join-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  border-radius: 8px;
+  padding: 0 14px;
+  color: white;
+  background: #0f766e;
+  text-decoration: none;
+}
+
+.source-row {
+  display: grid;
+  grid-template-columns: 1fr 56px auto auto;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.inline-check {
+  display: inline-flex;
+  grid-auto-flow: column;
+  align-items: center;
+}
+
+.inline-check input {
+  min-height: auto;
+}
+
+@media (min-width: 820px) {
+  .week-view {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .event-block {
+    min-height: 92px;
+  }
+
+  .detail-panel {
+    top: 72px;
+    right: 24px;
+    bottom: 24px;
+    left: auto;
+    width: 420px;
+  }
+}
+
+@media (max-width: 560px) {
+  .source-row {
+    grid-template-columns: 1fr 56px;
+  }
+
+  .source-row button,
+  .source-row .inline-check {
+    grid-column: span 2;
+  }
+}
+

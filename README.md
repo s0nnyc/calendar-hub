@@ -45,6 +45,32 @@ Calendar Hub is designed around source adapters. A source adapter converts a cal
 - Reverse proxy: Caddy
 - Target OS: Ubuntu LTS
 
+## Local Run
+
+Create `.env` from `.env.example`, then start the core services:
+
+```powershell
+docker compose up --build
+```
+
+Open:
+
+```text
+http://localhost:5173
+```
+
+The frontend container proxies `/api/*` to the backend container.
+
+## Import An Existing Snapshot
+
+After the stack is running, import a snapshot JSON file into the configured initial source:
+
+```powershell
+docker compose exec backend python -m app.seed /path/in/container/latest.json
+```
+
+For local development on Windows, mount or copy the snapshot into the project first, then pass the container path. Real snapshots may contain proprietary event details; do not commit them.
+
 ## Security Model
 
 - App login is required.
@@ -100,4 +126,3 @@ This repository should stay reusable:
 - Keep real source names, upload tokens, domains, and admin credentials in environment files that are not committed.
 - Commit `.env.example`, not `.env`.
 - Commit sample payloads only after removing proprietary event details.
-
