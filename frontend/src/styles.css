@@ -342,6 +342,11 @@ input {
   touch-action: manipulation;
 }
 
+.timeline-event:hover {
+  background: #042e18;
+  color: #e5ffe8;
+}
+
 .timeline-event:focus,
 .timeline-event:focus-visible,
 .timeline-event:active {
