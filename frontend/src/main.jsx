@@ -117,7 +117,7 @@ function EventBlock({ event, onSelect }) {
   );
 }
 
-function DayView({ date, events, onSelect }) {
+function DayView({ date, events, onSelect, selectedId }) {
   const dayStart = startOfDay(date);
   const dayEnd = addDays(dayStart, 1);
   const dayEvents = events.filter((event) => {
@@ -160,8 +160,13 @@ function DayView({ date, events, onSelect }) {
             return (
               <button
                 key={event.id}
-                className="timeline-event"
-                style={{ top: `${top}px`, height: `${height}px`, borderLeftColor: event.sourceColor }}
+                className={`timeline-event ${selectedId === event.id ? "selected" : ""}`}
+                style={{
+                  top: `${top}px`,
+                  height: `${height}px`,
+                  borderLeftColor: event.sourceColor,
+                  "--event-accent": event.sourceColor
+                }}
                 onClick={() => onSelect(event)}
               >
                 <span className="timeline-event-head">
@@ -179,7 +184,7 @@ function DayView({ date, events, onSelect }) {
   );
 }
 
-function WeekView({ date, events, onSelect }) {
+function WeekView({ date, events, onSelect, selectedId }) {
   const start = startOfDay(date);
   const days = Array.from({ length: 7 }, (_, index) => addDays(start, index));
   return (
@@ -187,7 +192,7 @@ function WeekView({ date, events, onSelect }) {
       {days.map((day) => (
         <div className="week-day" key={day.toISOString()}>
           <h2 className="view-heading">{dayLabel(day)}</h2>
-          <DayView date={day} events={events} onSelect={onSelect} />
+          <DayView date={day} events={events} onSelect={onSelect} selectedId={selectedId} />
         </div>
       ))}
     </section>
@@ -359,7 +364,7 @@ function AppShell({ user, onLogout }) {
             <h2>{monthTitle(anchor)}</h2>
           </div>
           {showSettings ? <SourceSettings sources={sources} onChange={refresh} /> : null}
-          <DayView date={range.start} events={events} onSelect={setSelected} />
+          <DayView date={range.start} events={events} onSelect={setSelected} selectedId={selected?.id || null} />
         </section>
       </section>
       <EventDetail event={selected} onClose={() => setSelected(null)} />

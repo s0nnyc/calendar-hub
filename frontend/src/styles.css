@@ -339,6 +339,20 @@ input {
   overflow: hidden;
 }
 
+.timeline-event:focus,
+.timeline-event:focus-visible,
+.timeline-event:active {
+  background: #042e18;
+  color: #e5ffe8;
+  outline: none;
+}
+
+.timeline-event.selected {
+  border-left-width: 5px;
+  box-shadow: 0 0 0 2px #f8fafc, 0 0 0 4px var(--event-accent, #0ea5e9);
+  z-index: 3;
+}
+
 .timeline-event-head {
   display: grid;
   grid-template-columns: 1fr auto;
