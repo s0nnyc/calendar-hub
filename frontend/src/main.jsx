@@ -242,7 +242,6 @@ function DayView({ date, events, onSelect, selectedId }) {
                   <span className="timeline-event-title">{event.title}</span>
                   <span className="timeline-event-time">{timeLabel(event.startsAt)}</span>
                 </span>
-                <span className="timeline-event-sub">{event.sourceDisplayName}</span>
               </button>
             );
           })}
