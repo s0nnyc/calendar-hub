@@ -5,6 +5,7 @@ import "./styles.css";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const AUTO_REFRESH_MS = 15000;
+const TIMELINE_RESERVED_CHROME_PX = 290;
 
 function startOfDay(date) {
   const next = new Date(date);
@@ -184,7 +185,7 @@ function EventBlock({ event, onSelect }) {
   );
 }
 
-function DayView({ date, events, onSelect, selectedId, visibleStartHour, visibleEndHour }) {
+function DayView({ date, events, onSelect, selectedId, visibleStartHour, visibleEndHour, viewportHeight }) {
   const dayStart = startOfDay(date);
   const dayEnd = addDays(dayStart, 1);
   const visibleStart = new Date(dayStart);
@@ -201,8 +202,10 @@ function DayView({ date, events, onSelect, selectedId, visibleStartHour, visible
   const allDayEvents = dayEvents.filter((event) => event.isAllDay);
   const timedEvents = dayEvents.filter((event) => !event.isAllDay);
   const laidOutTimedEvents = layoutTimedEvents(dayStart, dayEnd, timedEvents);
-  const hourSlots = Array.from({ length: visibleEndHour - visibleStartHour }, (_, index) => visibleStartHour + index);
-  const pxPerHour = 52;
+  const visibleHours = visibleEndHour - visibleStartHour;
+  const targetTimelineHeight = Math.max(520, viewportHeight - TIMELINE_RESERVED_CHROME_PX);
+  const pxPerHour = targetTimelineHeight / Math.max(1, visibleHours);
+  const hourSlots = Array.from({ length: visibleHours }, (_, index) => visibleStartHour + index);
   const totalHeight = (visibleEndHour - visibleStartHour) * pxPerHour;
 
   return (
@@ -216,12 +219,17 @@ function DayView({ date, events, onSelect, selectedId, visibleStartHour, visible
       </div>
       <div className="timeline-wrap">
         <div className="timeline-hours">
-          {hourSlots.map((hour) => (
-            <div className="hour-label" key={hour}>{hour.toString().padStart(2, "0")}:00</div>
+          {hourSlots.map((hour, index) => (
+            <div className="hour-label" key={hour} style={{ height: `${pxPerHour}px` }}>
+              {hour.toString().padStart(2, "0")}:00
+            </div>
           ))}
         </div>
         <div className="timeline-grid" style={{ height: `${totalHeight}px` }}>
-          {hourSlots.map((hour) => <div className="hour-line" key={hour} style={{ top: `${hour * pxPerHour}px` }} />)}
+          {hourSlots.map((hour, index) => (
+            <div className="hour-line" key={hour} style={{ top: `${index * pxPerHour}px` }} />
+          ))}
+          <div className="hour-line" style={{ top: `${totalHeight - 1}px` }} />
           {laidOutTimedEvents.map((entry) => {
             const event = entry.event;
             const clippedStartMin = Math.max(entry.startMin, visibleStartMin);
@@ -411,6 +419,7 @@ function AppShell({ user, onLogout }) {
   const [selected, setSelected] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showFullDay, setShowFullDay] = useState(localStorage.getItem("calendarHubFullDay") === "1");
+  const [viewportHeight, setViewportHeight] = useState(typeof window !== "undefined" ? window.innerHeight : 900);
 
   const range = useMemo(() => {
     const start = startOfDay(anchor);
@@ -434,6 +443,12 @@ function AppShell({ user, onLogout }) {
   useEffect(() => {
     localStorage.setItem("calendarHubFullDay", showFullDay ? "1" : "0");
   }, [showFullDay]);
+
+  useEffect(() => {
+    const onResize = () => setViewportHeight(window.innerHeight);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   useEffect(() => {
     const intervalId = setInterval(() => {
@@ -509,6 +524,7 @@ function AppShell({ user, onLogout }) {
             selectedId={selected?.id || null}
             visibleStartHour={showFullDay ? 0 : 7}
             visibleEndHour={showFullDay ? 24 : 18}
+            viewportHeight={viewportHeight}
           />
         </section>
       </section>
