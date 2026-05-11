@@ -4,6 +4,7 @@ import { CalendarDays, LogOut, Settings, CalendarRange, ChevronLeft, ChevronRigh
 import "./styles.css";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const AUTO_REFRESH_MS = 15000;
 
 function startOfDay(date) {
   const next = new Date(date);
@@ -416,6 +417,30 @@ function AppShell({ user, onLogout }) {
 
   useEffect(() => {
     refresh().catch(console.error);
+  }, [range.start.getTime(), range.end.getTime()]);
+
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      refresh().catch(console.error);
+    }, AUTO_REFRESH_MS);
+
+    const onFocus = () => {
+      refresh().catch(console.error);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        refresh().catch(console.error);
+      }
+    };
+
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [range.start.getTime(), range.end.getTime()]);
 
   async function logout() {
