@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CalendarDays, LogOut, Settings, CalendarRange, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, LogOut, Settings, CalendarRange, ChevronLeft, ChevronRight, Clock3 } from "lucide-react";
 import "./styles.css";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -184,9 +184,15 @@ function EventBlock({ event, onSelect }) {
   );
 }
 
-function DayView({ date, events, onSelect, selectedId }) {
+function DayView({ date, events, onSelect, selectedId, visibleStartHour, visibleEndHour }) {
   const dayStart = startOfDay(date);
   const dayEnd = addDays(dayStart, 1);
+  const visibleStart = new Date(dayStart);
+  visibleStart.setHours(visibleStartHour, 0, 0, 0);
+  const visibleEnd = new Date(dayStart);
+  visibleEnd.setHours(visibleEndHour, 0, 0, 0);
+  const visibleStartMin = visibleStartHour * 60;
+  const visibleEndMin = visibleEndHour * 60;
   const dayEvents = events.filter((event) => {
     const starts = new Date(event.startsAt);
     const ends = new Date(event.endsAt);
@@ -195,9 +201,9 @@ function DayView({ date, events, onSelect, selectedId }) {
   const allDayEvents = dayEvents.filter((event) => event.isAllDay);
   const timedEvents = dayEvents.filter((event) => !event.isAllDay);
   const laidOutTimedEvents = layoutTimedEvents(dayStart, dayEnd, timedEvents);
-  const hourSlots = Array.from({ length: 24 }, (_, hour) => hour);
+  const hourSlots = Array.from({ length: visibleEndHour - visibleStartHour }, (_, index) => visibleStartHour + index);
   const pxPerHour = 52;
-  const totalHeight = 24 * pxPerHour;
+  const totalHeight = (visibleEndHour - visibleStartHour) * pxPerHour;
 
   return (
     <section className="day-view">
@@ -218,8 +224,13 @@ function DayView({ date, events, onSelect, selectedId }) {
           {hourSlots.map((hour) => <div className="hour-line" key={hour} style={{ top: `${hour * pxPerHour}px` }} />)}
           {laidOutTimedEvents.map((entry) => {
             const event = entry.event;
-            const top = (entry.startMin / 60) * pxPerHour;
-            const durationMinutes = Math.max(30, entry.visualEndMin - entry.startMin);
+            const clippedStartMin = Math.max(entry.startMin, visibleStartMin);
+            const clippedEndMin = Math.min(entry.visualEndMin, visibleEndMin);
+            if (clippedEndMin <= visibleStartMin || clippedStartMin >= visibleEndMin || clippedEndMin <= clippedStartMin) {
+              return null;
+            }
+            const top = ((clippedStartMin - visibleStartMin) / 60) * pxPerHour;
+            const durationMinutes = Math.max(20, clippedEndMin - clippedStartMin);
             const height = Math.max(30, (durationMinutes / 60) * pxPerHour);
             const colCount = Math.max(1, entry.columnsInGroup);
             const col = entry.column;
@@ -399,6 +410,7 @@ function AppShell({ user, onLogout }) {
   const [sources, setSources] = useState([]);
   const [selected, setSelected] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showFullDay, setShowFullDay] = useState(localStorage.getItem("calendarHubFullDay") === "1");
 
   const range = useMemo(() => {
     const start = startOfDay(anchor);
@@ -418,6 +430,10 @@ function AppShell({ user, onLogout }) {
   useEffect(() => {
     refresh().catch(console.error);
   }, [range.start.getTime(), range.end.getTime()]);
+
+  useEffect(() => {
+    localStorage.setItem("calendarHubFullDay", showFullDay ? "1" : "0");
+  }, [showFullDay]);
 
   useEffect(() => {
     const intervalId = setInterval(() => {
@@ -463,6 +479,14 @@ function AppShell({ user, onLogout }) {
           <p className="eyebrow">{user.username}</p>
         </div>
         <div className="top-actions">
+          <button
+            className={`ghost hours-toggle ${showFullDay ? "active" : ""}`}
+            onClick={() => setShowFullDay((value) => !value)}
+            title={showFullDay ? "Switch to workday hours" : "Switch to full day"}
+          >
+            <Clock3 size={15} />
+            {showFullDay ? "24h" : "07-18"}
+          </button>
           <button className="icon-button ghost" onClick={() => setShowSettings(!showSettings)} title="Settings"><Settings size={20} /></button>
           <button className="icon-button ghost" onClick={logout} title="Sign out"><LogOut size={20} /></button>
         </div>
@@ -478,7 +502,14 @@ function AppShell({ user, onLogout }) {
             <h2>{fullDayTitle(anchor)}</h2>
           </div>
           {showSettings ? <SourceSettings sources={sources} onChange={refresh} /> : null}
-          <DayView date={range.start} events={events} onSelect={setSelected} selectedId={selected?.id || null} />
+          <DayView
+            date={range.start}
+            events={events}
+            onSelect={setSelected}
+            selectedId={selected?.id || null}
+            visibleStartHour={showFullDay ? 0 : 7}
+            visibleEndHour={showFullDay ? 24 : 18}
+          />
         </section>
       </section>
       <EventDetail event={selected} onClose={() => setSelected(null)} />

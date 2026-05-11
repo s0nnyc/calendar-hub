@@ -137,6 +137,23 @@ input {
   gap: 6px;
 }
 
+.hours-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.hours-toggle.active {
+  background: var(--accent-soft);
+  border-color: #93c5fd;
+  color: #1e3a8a;
+}
+
 .view-controls .active {
   background: var(--accent-soft);
   border-color: #93c5fd;
@@ -589,5 +606,11 @@ dd {
   .top-actions .icon-button svg {
     width: 16px;
     height: 16px;
+  }
+
+  .hours-toggle {
+    min-height: 30px;
+    font-size: 0.72rem;
+    padding: 0 6px;
   }
 }
