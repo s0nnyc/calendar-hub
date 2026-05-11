@@ -27,6 +27,10 @@ function dayLabel(value) {
   return new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(value);
 }
 
+function fullDayTitle(value) {
+  return new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" }).format(value);
+}
+
 function monthTitle(value) {
   return new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(value);
 }
@@ -427,7 +431,7 @@ function AppShell({ user, onLogout }) {
 
         <section className="calendar-pane">
           <div className="pane-header">
-            <h2>{monthTitle(anchor)}</h2>
+            <h2>{fullDayTitle(anchor)}</h2>
           </div>
           {showSettings ? <SourceSettings sources={sources} onChange={refresh} /> : null}
           <DayView date={range.start} events={events} onSelect={setSelected} selectedId={selected?.id || null} />
