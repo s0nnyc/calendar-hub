@@ -316,3 +316,36 @@ This repository should stay reusable:
 - Optional ICS feed output.
 - Better duplicate detection across sources.
 
+## Next Feature: Automatic Token Rotation
+
+Goal:
+
+- Replace static long-lived upload token in source adapters with short-lived access tokens.
+
+Proposed flow:
+
+1. Extension stores bootstrap credentials in options:
+   - `baseUrl`
+   - `sourceSlug`
+   - `clientId`
+   - `clientSecret`
+2. Extension requests short-lived token:
+   - `POST /api/sources/{sourceSlug}/token/issue`
+3. Backend validates bootstrap credentials and returns:
+   - `accessToken`
+   - `expiresAt`
+4. Extension uploads snapshots with bearer `accessToken` to:
+   - `POST /api/sources/{sourceSlug}/snapshots`
+5. Extension refreshes token automatically before expiry.
+
+Proposed defaults:
+
+- Access token TTL: 10-30 minutes.
+- Refresh threshold: when less than 2 minutes remain.
+- Bootstrap secret rotation: every 60-90 days or immediately on suspected leak.
+
+Implementation notes:
+
+- Keep `/snapshots` endpoint behavior unchanged except token validation source.
+- Add backend support for key rollover so already-issued short-lived tokens remain valid until they expire.
+- Keep logs free of token values and event content.

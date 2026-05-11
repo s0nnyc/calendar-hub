@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CalendarDays, ChevronLeft, ChevronRight, LogOut, Settings } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, LogOut, Settings, CalendarRange } from "lucide-react";
 import "./styles.css";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -27,11 +27,19 @@ function dayLabel(value) {
   return new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(value);
 }
 
+function monthTitle(value) {
+  return new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(value);
+}
+
 function dateTimeLabel(value) {
   if (!value) {
     return "Never";
   }
   return new Date(value).toLocaleString();
+}
+
+function formatDayNumber(value) {
+  return new Intl.DateTimeFormat(undefined, { day: "2-digit" }).format(value);
 }
 
 async function api(path, options = {}) {
@@ -116,7 +124,7 @@ function DayView({ date, events, onSelect }) {
 
   return (
     <section className="day-view">
-      <h2>{dayLabel(dayStart)}</h2>
+      <h2 className="view-heading">{dayLabel(dayStart)}</h2>
       <div className="event-list">
         {dayEvents.length ? dayEvents.map((event) => <EventBlock key={event.id} event={event} onSelect={onSelect} />) : <p className="empty">No events.</p>}
       </div>
@@ -131,10 +139,45 @@ function WeekView({ date, events, onSelect }) {
     <section className="week-view">
       {days.map((day) => (
         <div className="week-day" key={day.toISOString()}>
-          <h2>{dayLabel(day)}</h2>
+          <h2 className="view-heading">{dayLabel(day)}</h2>
           <DayView date={day} events={events} onSelect={onSelect} />
         </div>
       ))}
+    </section>
+  );
+}
+
+function MiniMonth({ anchor, onSelectDay }) {
+  const monthStart = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+  const gridStart = new Date(monthStart);
+  const offset = (gridStart.getDay() + 6) % 7;
+  gridStart.setDate(gridStart.getDate() - offset);
+  const today = startOfDay(new Date());
+  const cells = Array.from({ length: 42 }, (_, index) => addDays(gridStart, index));
+
+  return (
+    <section className="mini-month">
+      <h3>{monthTitle(anchor)}</h3>
+      <div className="mini-week-labels">
+        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((label) => <span key={label}>{label}</span>)}
+      </div>
+      <div className="mini-grid">
+        {cells.map((cell) => {
+          const isCurrentMonth = cell.getMonth() === anchor.getMonth();
+          const isAnchor = startOfDay(cell).getTime() === startOfDay(anchor).getTime();
+          const isToday = startOfDay(cell).getTime() === today.getTime();
+          return (
+            <button
+              key={cell.toISOString()}
+              className={`mini-cell ${isCurrentMonth ? "" : "outside"} ${isAnchor ? "active" : ""} ${isToday ? "today" : ""}`}
+              onClick={() => onSelectDay(startOfDay(cell))}
+              title={dayLabel(cell)}
+            >
+              {formatDayNumber(cell)}
+            </button>
+          );
+        })}
+      </div>
     </section>
   );
 }
@@ -252,36 +295,47 @@ function AppShell({ user, onLogout }) {
 
   return (
     <main className="app-shell">
-      <header className="top-bar">
-        <div>
+      <header className="top-bar outlook">
+        <div className="brand-row app-brand">
+          <CalendarRange size={22} />
+          <h1>Calendar</h1>
           <p className="eyebrow">{user.username}</p>
-          <h1>Calendar Hub</h1>
         </div>
+        <nav className="view-controls">
+          <button className="icon-button ghost" onClick={() => setAnchor(addDays(anchor, view === "week" ? -7 : -1))} title="Previous"><ChevronLeft size={20} /></button>
+          <button className={view === "day" ? "active" : ""} onClick={() => setView("day")}>Day</button>
+          <button className={view === "week" ? "active" : ""} onClick={() => setView("week")}>Work week</button>
+          <button className="ghost" onClick={() => setAnchor(startOfDay(new Date()))}>Today</button>
+          <button className="icon-button ghost" onClick={() => setAnchor(addDays(anchor, view === "week" ? 7 : 1))} title="Next"><ChevronRight size={20} /></button>
+        </nav>
         <div className="top-actions">
-          <button className="icon-button" onClick={() => setShowSettings(!showSettings)} title="Settings"><Settings size={20} /></button>
-          <button className="icon-button" onClick={logout} title="Sign out"><LogOut size={20} /></button>
+          <button className="icon-button ghost" onClick={() => setShowSettings(!showSettings)} title="Settings"><Settings size={20} /></button>
+          <button className="icon-button ghost" onClick={logout} title="Sign out"><LogOut size={20} /></button>
         </div>
       </header>
 
-      <nav className="view-controls">
-        <button className="icon-button" onClick={() => setAnchor(addDays(anchor, view === "week" ? -7 : -1))} title="Previous"><ChevronLeft size={20} /></button>
-        <button className={view === "day" ? "active" : ""} onClick={() => setView("day")}>Day</button>
-        <button className={view === "week" ? "active" : ""} onClick={() => setView("week")}>Week</button>
-        <button onClick={() => setAnchor(startOfDay(new Date()))}>Today</button>
-        <button className="icon-button" onClick={() => setAnchor(addDays(anchor, view === "week" ? 7 : 1))} title="Next"><ChevronRight size={20} /></button>
-      </nav>
+      <section className="workspace">
+        <aside className="sidebar">
+          <MiniMonth anchor={anchor} onSelectDay={setAnchor} />
+          <section className="source-list">
+            <h3>My calendars</h3>
+            {sources.map((source) => (
+              <button key={source.slug} className="source-item" onClick={() => setShowSettings(true)}>
+                <i style={{ background: source.color }} />
+                <span>{source.displayName}</span>
+              </button>
+            ))}
+          </section>
+        </aside>
 
-      <div className="source-strip">
-        {sources.map((source) => (
-          <span className="source-dot" key={source.slug}>
-            <i style={{ background: source.color }} />
-            {source.displayName}
-          </span>
-        ))}
-      </div>
-
-      {showSettings ? <SourceSettings sources={sources} onChange={refresh} /> : null}
-      {view === "week" ? <WeekView date={range.start} events={events} onSelect={setSelected} /> : <DayView date={range.start} events={events} onSelect={setSelected} />}
+        <section className="calendar-pane">
+          <div className="pane-header">
+            <h2>{monthTitle(anchor)}</h2>
+          </div>
+          {showSettings ? <SourceSettings sources={sources} onChange={refresh} /> : null}
+          {view === "week" ? <WeekView date={range.start} events={events} onSelect={setSelected} /> : <DayView date={range.start} events={events} onSelect={setSelected} />}
+        </section>
+      </section>
       <EventDetail event={selected} onClose={() => setSelected(null)} />
     </main>
   );
