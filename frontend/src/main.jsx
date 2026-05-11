@@ -51,6 +51,7 @@ function minutesSinceStartOfDay(dateValue, dayStart) {
 }
 
 function layoutTimedEvents(dayStart, dayEnd, timedEvents) {
+  const MIN_VISUAL_MINUTES = 30;
   const prepared = timedEvents.map((event, index) => {
     const startsAt = new Date(event.startsAt);
     const endsAt = new Date(event.endsAt);
@@ -63,6 +64,7 @@ function layoutTimedEvents(dayStart, dayEnd, timedEvents) {
       index,
       startMin,
       endMin,
+      visualEndMin: Math.max(startMin + MIN_VISUAL_MINUTES, endMin),
       column: 0,
       columnsInGroup: 1
     };
@@ -86,7 +88,7 @@ function layoutTimedEvents(dayStart, dayEnd, timedEvents) {
 
   for (const entry of prepared) {
     for (let i = active.length - 1; i >= 0; i -= 1) {
-      if (active[i].endMin <= entry.startMin) {
+      if (active[i].visualEndMin <= entry.startMin) {
         active.splice(i, 1);
       }
     }
@@ -216,7 +218,7 @@ function DayView({ date, events, onSelect, selectedId }) {
           {laidOutTimedEvents.map((entry) => {
             const event = entry.event;
             const top = (entry.startMin / 60) * pxPerHour;
-            const durationMinutes = Math.max(30, entry.endMin - entry.startMin);
+            const durationMinutes = Math.max(30, entry.visualEndMin - entry.startMin);
             const height = Math.max(30, (durationMinutes / 60) * pxPerHour);
             const colCount = Math.max(1, entry.columnsInGroup);
             const col = entry.column;
