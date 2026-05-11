@@ -324,7 +324,6 @@ input {
 .timeline-event {
   position: absolute;
   left: 4px;
-  right: 4px;
   border-left: 4px solid var(--accent);
   border-top: 1px solid #14532d;
   border-right: 1px solid #14532d;

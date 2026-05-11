@@ -46,6 +46,66 @@ function minutesSinceStartOfDay(dateValue, dayStart) {
   return Math.max(0, Math.round((new Date(dateValue).getTime() - dayStart.getTime()) / 60000));
 }
 
+function layoutTimedEvents(dayStart, dayEnd, timedEvents) {
+  const prepared = timedEvents.map((event, index) => {
+    const startsAt = new Date(event.startsAt);
+    const endsAt = new Date(event.endsAt);
+    const clampedStart = startsAt < dayStart ? dayStart : startsAt;
+    const clampedEnd = endsAt > dayEnd ? dayEnd : endsAt;
+    const startMin = minutesSinceStartOfDay(clampedStart, dayStart);
+    const endMin = Math.max(startMin + 15, minutesSinceStartOfDay(clampedEnd, dayStart));
+    return {
+      event,
+      index,
+      startMin,
+      endMin,
+      column: 0,
+      columnsInGroup: 1
+    };
+  });
+
+  prepared.sort((a, b) => (a.startMin - b.startMin) || (a.endMin - b.endMin));
+
+  const active = [];
+  let group = [];
+
+  function finalizeGroup() {
+    if (group.length === 0) {
+      return;
+    }
+    const columnCount = Math.max(...group.map((entry) => entry.column + 1));
+    for (const entry of group) {
+      entry.columnsInGroup = columnCount;
+    }
+    group = [];
+  }
+
+  for (const entry of prepared) {
+    for (let i = active.length - 1; i >= 0; i -= 1) {
+      if (active[i].endMin <= entry.startMin) {
+        active.splice(i, 1);
+      }
+    }
+
+    if (active.length === 0) {
+      finalizeGroup();
+    }
+
+    const used = new Set(active.map((item) => item.column));
+    let column = 0;
+    while (used.has(column)) {
+      column += 1;
+    }
+
+    entry.column = column;
+    active.push(entry);
+    group.push(entry);
+  }
+
+  finalizeGroup();
+  return prepared;
+}
+
 async function api(path, options = {}) {
   const response = await fetch(path, {
     credentials: "include",
@@ -127,6 +187,7 @@ function DayView({ date, events, onSelect, selectedId }) {
   });
   const allDayEvents = dayEvents.filter((event) => event.isAllDay);
   const timedEvents = dayEvents.filter((event) => !event.isAllDay);
+  const laidOutTimedEvents = layoutTimedEvents(dayStart, dayEnd, timedEvents);
   const hourSlots = Array.from({ length: 24 }, (_, hour) => hour);
   const pxPerHour = 52;
   const totalHeight = 24 * pxPerHour;
@@ -149,14 +210,16 @@ function DayView({ date, events, onSelect, selectedId }) {
         </div>
         <div className="timeline-grid" style={{ height: `${totalHeight}px` }}>
           {hourSlots.map((hour) => <div className="hour-line" key={hour} style={{ top: `${hour * pxPerHour}px` }} />)}
-          {timedEvents.map((event) => {
-            const startsAt = new Date(event.startsAt);
-            const endsAt = new Date(event.endsAt);
-            const clampedStart = startsAt < dayStart ? dayStart : startsAt;
-            const clampedEnd = endsAt > dayEnd ? dayEnd : endsAt;
-            const top = (minutesSinceStartOfDay(clampedStart, dayStart) / 60) * pxPerHour;
-            const durationMinutes = Math.max(30, minutesSinceStartOfDay(clampedEnd, dayStart) - minutesSinceStartOfDay(clampedStart, dayStart));
+          {laidOutTimedEvents.map((entry) => {
+            const event = entry.event;
+            const top = (entry.startMin / 60) * pxPerHour;
+            const durationMinutes = Math.max(30, entry.endMin - entry.startMin);
             const height = Math.max(30, (durationMinutes / 60) * pxPerHour);
+            const colCount = Math.max(1, entry.columnsInGroup);
+            const col = entry.column;
+            const gutterPx = 4;
+            const widthCalc = `calc((100% - ${(colCount - 1) * gutterPx}px) / ${colCount})`;
+            const leftCalc = `calc(${col} * (${widthCalc} + ${gutterPx}px) + 4px)`;
             return (
               <button
                 key={event.id}
@@ -164,6 +227,8 @@ function DayView({ date, events, onSelect, selectedId }) {
                 style={{
                   top: `${top}px`,
                   height: `${height}px`,
+                  width: widthCalc,
+                  left: leftCalc,
                   borderLeftColor: event.sourceColor,
                   "--event-accent": event.sourceColor
                 }}
@@ -178,7 +243,7 @@ function DayView({ date, events, onSelect, selectedId }) {
               </button>
             );
           })}
-          {timedEvents.length === 0 ? <p className="empty timeline-empty">No timed events.</p> : null}
+          {laidOutTimedEvents.length === 0 ? <p className="empty timeline-empty">No timed events.</p> : null}
         </div>
       </div>
     </section>
