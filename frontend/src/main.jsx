@@ -42,6 +42,10 @@ function formatDayNumber(value) {
   return new Intl.DateTimeFormat(undefined, { day: "2-digit" }).format(value);
 }
 
+function minutesSinceStartOfDay(dateValue, dayStart) {
+  return Math.max(0, Math.round((new Date(dateValue).getTime() - dayStart.getTime()) / 60000));
+}
+
 async function api(path, options = {}) {
   const response = await fetch(path, {
     credentials: "include",
@@ -121,12 +125,53 @@ function DayView({ date, events, onSelect }) {
     const ends = new Date(event.endsAt);
     return ends >= dayStart && starts < dayEnd;
   });
+  const allDayEvents = dayEvents.filter((event) => event.isAllDay);
+  const timedEvents = dayEvents.filter((event) => !event.isAllDay);
+  const hourSlots = Array.from({ length: 24 }, (_, hour) => hour);
+  const pxPerHour = 52;
+  const totalHeight = 24 * pxPerHour;
 
   return (
     <section className="day-view">
       <h2 className="view-heading">{dayLabel(dayStart)}</h2>
-      <div className="event-list">
-        {dayEvents.length ? dayEvents.map((event) => <EventBlock key={event.id} event={event} onSelect={onSelect} />) : <p className="empty">No events.</p>}
+      <div className="all-day-strip">
+        {allDayEvents.length ? allDayEvents.map((event) => (
+          <button key={event.id} className="all-day-item" style={{ borderLeftColor: event.sourceColor }} onClick={() => onSelect(event)}>
+            <span>{event.title}</span>
+          </button>
+        )) : <span className="muted-small">No all-day events</span>}
+      </div>
+      <div className="timeline-wrap">
+        <div className="timeline-hours">
+          {hourSlots.map((hour) => (
+            <div className="hour-label" key={hour}>{hour.toString().padStart(2, "0")}:00</div>
+          ))}
+        </div>
+        <div className="timeline-grid" style={{ height: `${totalHeight}px` }}>
+          {hourSlots.map((hour) => <div className="hour-line" key={hour} style={{ top: `${hour * pxPerHour}px` }} />)}
+          {timedEvents.map((event) => {
+            const startsAt = new Date(event.startsAt);
+            const endsAt = new Date(event.endsAt);
+            const clampedStart = startsAt < dayStart ? dayStart : startsAt;
+            const clampedEnd = endsAt > dayEnd ? dayEnd : endsAt;
+            const top = (minutesSinceStartOfDay(clampedStart, dayStart) / 60) * pxPerHour;
+            const durationMinutes = Math.max(30, minutesSinceStartOfDay(clampedEnd, dayStart) - minutesSinceStartOfDay(clampedStart, dayStart));
+            const height = Math.max(30, (durationMinutes / 60) * pxPerHour);
+            return (
+              <button
+                key={event.id}
+                className="timeline-event"
+                style={{ top: `${top}px`, height: `${height}px`, borderLeftColor: event.sourceColor }}
+                onClick={() => onSelect(event)}
+              >
+                <span className="timeline-event-time">{timeLabel(event.startsAt)}</span>
+                <span className="timeline-event-title">{event.title}</span>
+                <span className="timeline-event-sub">{event.sourceDisplayName}</span>
+              </button>
+            );
+          })}
+          {timedEvents.length === 0 ? <p className="empty timeline-empty">No timed events.</p> : null}
+        </div>
       </div>
     </section>
   );
