@@ -167,6 +167,7 @@ function DayView({ date, events, onSelect, selectedId }) {
                   borderLeftColor: event.sourceColor,
                   "--event-accent": event.sourceColor
                 }}
+                aria-pressed={selectedId === event.id}
                 onClick={() => onSelect(event)}
               >
                 <span className="timeline-event-head">
