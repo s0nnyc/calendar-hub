@@ -198,7 +198,6 @@ function DayView({ date, events, onSelect, selectedId }) {
 
   return (
     <section className="day-view">
-      <h2 className="view-heading">{dayLabel(dayStart)}</h2>
       <div className="all-day-strip">
         {allDayEvents.length ? allDayEvents.map((event) => (
           <button key={event.id} className="all-day-item" style={{ borderLeftColor: event.sourceColor }} onClick={() => onSelect(event)}>
