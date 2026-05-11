@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CalendarDays, ChevronLeft, ChevronRight, LogOut, Settings, CalendarRange } from "lucide-react";
+import { CalendarDays, LogOut, Settings, CalendarRange } from "lucide-react";
 import "./styles.css";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -164,8 +164,10 @@ function DayView({ date, events, onSelect }) {
                 style={{ top: `${top}px`, height: `${height}px`, borderLeftColor: event.sourceColor }}
                 onClick={() => onSelect(event)}
               >
-                <span className="timeline-event-time">{timeLabel(event.startsAt)}</span>
-                <span className="timeline-event-title">{event.title}</span>
+                <span className="timeline-event-head">
+                  <span className="timeline-event-title">{event.title}</span>
+                  <span className="timeline-event-time">{timeLabel(event.startsAt)}</span>
+                </span>
                 <span className="timeline-event-sub">{event.sourceDisplayName}</span>
               </button>
             );
@@ -303,7 +305,6 @@ function SourceSettings({ sources, onChange }) {
 }
 
 function AppShell({ user, onLogout }) {
-  const [view, setView] = useState(localStorage.getItem("calendarHubView") || "day");
   const [anchor, setAnchor] = useState(startOfDay(new Date()));
   const [events, setEvents] = useState([]);
   const [sources, setSources] = useState([]);
@@ -312,9 +313,9 @@ function AppShell({ user, onLogout }) {
 
   const range = useMemo(() => {
     const start = startOfDay(anchor);
-    const end = view === "week" ? addDays(start, 7) : addDays(start, 1);
+    const end = addDays(start, 1);
     return { start, end };
-  }, [anchor, view]);
+  }, [anchor]);
 
   async function refresh() {
     const [nextEvents, nextSources] = await Promise.all([
@@ -324,10 +325,6 @@ function AppShell({ user, onLogout }) {
     setEvents(nextEvents);
     setSources(nextSources);
   }
-
-  useEffect(() => {
-    localStorage.setItem("calendarHubView", view);
-  }, [view]);
 
   useEffect(() => {
     refresh().catch(console.error);
@@ -346,13 +343,6 @@ function AppShell({ user, onLogout }) {
           <h1>Calendar</h1>
           <p className="eyebrow">{user.username}</p>
         </div>
-        <nav className="view-controls">
-          <button className="icon-button ghost" onClick={() => setAnchor(addDays(anchor, view === "week" ? -7 : -1))} title="Previous"><ChevronLeft size={20} /></button>
-          <button className={view === "day" ? "active" : ""} onClick={() => setView("day")}>Day</button>
-          <button className={view === "week" ? "active" : ""} onClick={() => setView("week")}>Work week</button>
-          <button className="ghost" onClick={() => setAnchor(startOfDay(new Date()))}>Today</button>
-          <button className="icon-button ghost" onClick={() => setAnchor(addDays(anchor, view === "week" ? 7 : 1))} title="Next"><ChevronRight size={20} /></button>
-        </nav>
         <div className="top-actions">
           <button className="icon-button ghost" onClick={() => setShowSettings(!showSettings)} title="Settings"><Settings size={20} /></button>
           <button className="icon-button ghost" onClick={logout} title="Sign out"><LogOut size={20} /></button>
@@ -362,15 +352,6 @@ function AppShell({ user, onLogout }) {
       <section className="workspace">
         <aside className="sidebar">
           <MiniMonth anchor={anchor} onSelectDay={setAnchor} />
-          <section className="source-list">
-            <h3>My calendars</h3>
-            {sources.map((source) => (
-              <button key={source.slug} className="source-item" onClick={() => setShowSettings(true)}>
-                <i style={{ background: source.color }} />
-                <span>{source.displayName}</span>
-              </button>
-            ))}
-          </section>
         </aside>
 
         <section className="calendar-pane">
@@ -378,7 +359,7 @@ function AppShell({ user, onLogout }) {
             <h2>{monthTitle(anchor)}</h2>
           </div>
           {showSettings ? <SourceSettings sources={sources} onChange={refresh} /> : null}
-          {view === "week" ? <WeekView date={range.start} events={events} onSelect={setSelected} /> : <DayView date={range.start} events={events} onSelect={setSelected} />}
+          <DayView date={range.start} events={events} onSelect={setSelected} />
         </section>
       </section>
       <EventDetail event={selected} onClose={() => setSelected(null)} />
