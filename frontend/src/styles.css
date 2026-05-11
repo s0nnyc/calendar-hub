@@ -173,7 +173,21 @@ input {
 
 .mini-month h3 {
   font-size: 0.95rem;
+  margin: 0;
+}
+
+.mini-month-header {
+  display: grid;
+  grid-template-columns: 28px 1fr 28px;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 10px;
+}
+
+.mini-nav {
+  width: 28px;
+  min-height: 28px;
+  border-radius: 4px;
 }
 
 .mini-week-labels {

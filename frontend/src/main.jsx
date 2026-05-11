@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CalendarDays, LogOut, Settings, CalendarRange } from "lucide-react";
+import { CalendarDays, LogOut, Settings, CalendarRange, ChevronLeft, ChevronRight } from "lucide-react";
 import "./styles.css";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -268,17 +268,30 @@ function WeekView({ date, events, onSelect, selectedId }) {
   );
 }
 
-function MiniMonth({ anchor, onSelectDay }) {
+function MiniMonth({ anchor, onSelectDay, onShiftMonth }) {
   const monthStart = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+  const monthEnd = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
   const gridStart = new Date(monthStart);
   const offset = (gridStart.getDay() + 6) % 7;
   gridStart.setDate(gridStart.getDate() - offset);
+  const gridEnd = new Date(monthEnd);
+  const tail = (7 - ((gridEnd.getDay() + 6) % 7) - 1 + 7) % 7;
+  gridEnd.setDate(gridEnd.getDate() + tail);
   const today = startOfDay(new Date());
-  const cells = Array.from({ length: 42 }, (_, index) => addDays(gridStart, index));
+  const daysInGrid = Math.round((startOfDay(gridEnd).getTime() - startOfDay(gridStart).getTime()) / DAY_MS) + 1;
+  const cells = Array.from({ length: daysInGrid }, (_, index) => addDays(gridStart, index));
 
   return (
     <section className="mini-month">
-      <h3>{monthTitle(anchor)}</h3>
+      <div className="mini-month-header">
+        <button className="icon-button ghost mini-nav" onClick={() => onShiftMonth(-1)} title="Previous month">
+          <ChevronLeft size={16} />
+        </button>
+        <h3>{monthTitle(anchor)}</h3>
+        <button className="icon-button ghost mini-nav" onClick={() => onShiftMonth(1)} title="Next month">
+          <ChevronRight size={16} />
+        </button>
+      </div>
       <div className="mini-week-labels">
         {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((label) => <span key={label}>{label}</span>)}
       </div>
@@ -409,6 +422,12 @@ function AppShell({ user, onLogout }) {
     onLogout();
   }
 
+  function shiftAnchorMonth(delta) {
+    const next = new Date(anchor);
+    next.setMonth(next.getMonth() + delta);
+    setAnchor(startOfDay(next));
+  }
+
   return (
     <main className="app-shell">
       <header className="top-bar outlook">
@@ -425,7 +444,7 @@ function AppShell({ user, onLogout }) {
 
       <section className="workspace">
         <aside className="sidebar">
-          <MiniMonth anchor={anchor} onSelectDay={setAnchor} />
+          <MiniMonth anchor={anchor} onSelectDay={setAnchor} onShiftMonth={shiftAnchorMonth} />
         </aside>
 
         <section className="calendar-pane">
