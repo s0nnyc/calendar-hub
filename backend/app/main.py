@@ -26,6 +26,7 @@ class SourceUpdate(BaseModel):
     displayName: str | None = None
     color: str | None = None
     enabled: bool | None = None
+    uploadToken: str | None = None
 
 
 class SourceCreate(BaseModel):
@@ -122,6 +123,8 @@ def update_source(
         source.color = payload.color
     if payload.enabled is not None:
         source.enabled = payload.enabled
+    if payload.uploadToken is not None and payload.uploadToken.strip():
+        source.upload_token_hash = hash_token(payload.uploadToken.strip())
     db.commit()
     return {"ok": True}
 

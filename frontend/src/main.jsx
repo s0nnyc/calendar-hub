@@ -380,14 +380,17 @@ function SourceSettings({ sources, onChange }) {
 
   async function save(source) {
     const next = pending[source.slug] || {};
+    const uploadToken = typeof next.uploadToken === "string" ? next.uploadToken.trim() : "";
     await api(`/api/sources/${source.slug}`, {
       method: "PATCH",
       body: JSON.stringify({
         displayName: next.displayName ?? source.displayName,
         color: next.color ?? source.color,
-        enabled: next.enabled ?? source.enabled
+        enabled: next.enabled ?? source.enabled,
+        ...(uploadToken ? { uploadToken } : {})
       })
     });
+    setPending({ ...pending, [source.slug]: { ...next, uploadToken: "" } });
     onChange();
   }
 
@@ -471,6 +474,13 @@ function SourceSettings({ sources, onChange }) {
               />
               Enabled
             </label>
+            <input
+              value={current.uploadToken ?? ""}
+              onChange={(event) => setPending({ ...pending, [source.slug]: { ...current, uploadToken: event.target.value } })}
+              placeholder="New upload token"
+              autoComplete="off"
+            />
+            <button type="button" onClick={() => setPending({ ...pending, [source.slug]: { ...current, uploadToken: generateUploadToken() } })}>Generate token</button>
             <button onClick={() => save(source)}>Save</button>
             <p className="source-meta">
               Last sync: {dateTimeLabel(source.lastSuccessAt)} | Events: {source.lastEventCount ?? 0}

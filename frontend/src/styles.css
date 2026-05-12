@@ -524,10 +524,15 @@ dd {
 
 .source-row {
   display: grid;
-  grid-template-columns: 1fr 56px auto auto;
+  grid-template-columns: 1fr 56px auto auto auto;
   gap: 8px;
   align-items: center;
   margin-bottom: 8px;
+}
+
+.source-row input[placeholder="New upload token"] {
+  grid-column: 1 / -1;
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
 }
 
 .source-create {
@@ -613,7 +618,8 @@ dd {
   }
 
   .source-row button,
-  .source-row .inline-check {
+  .source-row .inline-check,
+  .source-row input[placeholder="New upload token"] {
     grid-column: span 2;
   }
 
