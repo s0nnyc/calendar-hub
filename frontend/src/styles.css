@@ -530,6 +530,24 @@ dd {
   margin-bottom: 8px;
 }
 
+.source-create {
+  display: grid;
+  grid-template-columns: 1fr 1fr 150px 56px;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.source-create input[placeholder="Upload token"] {
+  grid-column: 1 / -1;
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+}
+
+.source-create button {
+  width: fit-content;
+}
+
 .source-meta {
   grid-column: 1 / -1;
   margin: 0;
@@ -581,6 +599,17 @@ dd {
 
   .source-row {
     grid-template-columns: 1fr 56px;
+  }
+
+  .source-create {
+    grid-template-columns: 1fr 56px;
+  }
+
+  .source-create input:not([type="color"]),
+  .source-create input[placeholder="Upload token"],
+  .source-create button,
+  .source-create .error {
+    grid-column: 1 / -1;
   }
 
   .source-row button,

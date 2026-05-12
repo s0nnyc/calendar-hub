@@ -5,9 +5,20 @@ from datetime import datetime, timezone
 from typing import Any
 
 
+def first_present(*values: Any) -> Any:
+    for value in values:
+        if value is not None and value != "":
+            return value
+    return None
+
+
 def parse_dt(value: Any) -> datetime | None:
     if not value:
         return None
+    if isinstance(value, dict):
+        value = first_present(value.get("dateTime"), value.get("datetime"), value.get("date"))
+        if not value:
+            return None
     if isinstance(value, datetime):
         return value
     text = str(value)
@@ -52,6 +63,7 @@ def is_declined(raw: dict[str, Any]) -> bool:
         raw.get("responseType"),
         raw.get("myResponseType"),
         raw.get("MyResponseType"),
+        (raw.get("self") or {}).get("responseStatus") if isinstance(raw.get("self"), dict) else None,
     ]
     return any(str(value).lower() in {"declined", "decline"} for value in values if value is not None)
 
@@ -66,8 +78,42 @@ def organizer_name(raw: dict[str, Any]) -> str | None:
         return organizer
     if isinstance(organizer, dict):
         email = organizer.get("emailAddress") if isinstance(organizer.get("emailAddress"), dict) else None
-        return organizer.get("name") or organizer.get("displayName") or (email or {}).get("name")
+        return organizer.get("name") or organizer.get("displayName") or (email or {}).get("name") or organizer.get("email")
     return None
+
+
+def location_text(raw: dict[str, Any]) -> str | None:
+    location = raw.get("location") or raw.get("Location")
+    if isinstance(location, str):
+        return location
+    if isinstance(location, dict):
+        return location.get("displayName") or location.get("DisplayName") or location.get("name")
+    return None
+
+
+def google_join_url(raw: dict[str, Any]) -> str | None:
+    for candidate in (raw.get("hangoutLink"),):
+        if candidate:
+            return str(candidate)
+
+    conference_data = raw.get("conferenceData")
+    if isinstance(conference_data, dict):
+        for entry_point in conference_data.get("entryPoints") or []:
+            if not isinstance(entry_point, dict):
+                continue
+            uri = entry_point.get("uri")
+            if uri:
+                return str(uri)
+    if raw.get("htmlLink"):
+        return str(raw.get("htmlLink"))
+    return None
+
+
+def event_timezone(raw: dict[str, Any]) -> str | None:
+    start_value = raw.get("start") or raw.get("Start")
+    if isinstance(start_value, dict):
+        return raw.get("timezone") or raw.get("timeZone") or start_value.get("timeZone")
+    return raw.get("timezone") or raw.get("timeZone")
 
 
 def find_join_url(raw: dict[str, Any]) -> str | None:
@@ -75,7 +121,9 @@ def find_join_url(raw: dict[str, Any]) -> str | None:
         raw.get("joinUrl"),
         raw.get("join_url"),
         raw.get("onlineMeetingUrl"),
+        google_join_url(raw),
         raw.get("webLink"),
+        raw.get("htmlLink"),
     ]
     for candidate in candidates:
         if candidate:
@@ -100,9 +148,17 @@ def normalize_event(raw: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
     source_event_id = event_identity(raw)
-    title = str(raw.get("subject") or raw.get("title") or raw.get("Subject") or "(Untitled)")
-    source_uid = raw.get("uid") or raw.get("iCalUId")
+    title = str(raw.get("subject") or raw.get("summary") or raw.get("title") or raw.get("Subject") or "(Untitled)")
+    source_uid = raw.get("uid") or raw.get("iCalUId") or raw.get("iCalUID")
     dedupe_base = "|".join([str(source_uid or ""), starts_at.isoformat(), ends_at.isoformat(), title.strip().lower()])
+    start_value = raw.get("start") or raw.get("Start")
+    end_value = raw.get("end") or raw.get("End")
+    is_google_all_day = (
+        isinstance(start_value, dict)
+        and isinstance(end_value, dict)
+        and bool(start_value.get("date"))
+        and bool(end_value.get("date"))
+    )
 
     return {
         "source_event_id": source_event_id,
@@ -110,13 +166,13 @@ def normalize_event(raw: dict[str, Any]) -> dict[str, Any] | None:
         "dedupe_key": hashlib.sha256(dedupe_base.encode("utf-8")).hexdigest(),
         "title": title,
         "description": raw.get("description") or raw.get("bodyPreview") or raw.get("body"),
-        "location": raw.get("location") or raw.get("Location"),
+        "location": location_text(raw),
         "join_url": find_join_url(raw),
         "organizer_name": organizer_name(raw),
         "starts_at": starts_at,
         "ends_at": ends_at,
-        "timezone": raw.get("timezone") or raw.get("timeZone"),
-        "is_all_day": bool(raw.get("isAllDay") or raw.get("IsAllDay")),
+        "timezone": event_timezone(raw),
+        "is_all_day": bool(raw.get("isAllDay") or raw.get("IsAllDay") or is_google_all_day),
         "status": raw.get("status") or raw.get("freeBusyType"),
         "raw_fingerprint": stable_fingerprint(raw),
     }
@@ -132,4 +188,3 @@ def normalize_events(payload: dict[str, Any]) -> list[dict[str, Any]]:
         if event:
             normalized.append(event)
     return normalized
-

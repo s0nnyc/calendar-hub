@@ -44,6 +44,12 @@ function dateTimeLabel(value) {
   return new Date(value).toLocaleString();
 }
 
+function generateUploadToken() {
+  const bytes = new Uint8Array(32);
+  window.crypto.getRandomValues(bytes);
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
 function formatDayNumber(value) {
   return new Intl.DateTimeFormat(undefined, { day: "2-digit" }).format(value);
 }
@@ -363,6 +369,14 @@ function EventDetail({ event, onClose }) {
 
 function SourceSettings({ sources, onChange }) {
   const [pending, setPending] = useState({});
+  const [newSource, setNewSource] = useState({
+    slug: "personal-google",
+    sourceType: "google-calendar",
+    displayName: "Personal Google",
+    color: "#2563eb",
+    uploadToken: generateUploadToken()
+  });
+  const [createError, setCreateError] = useState("");
 
   async function save(source) {
     const next = pending[source.slug] || {};
@@ -377,9 +391,65 @@ function SourceSettings({ sources, onChange }) {
     onChange();
   }
 
+  async function createSource(event) {
+    event.preventDefault();
+    setCreateError("");
+    try {
+      await api("/api/sources", {
+        method: "POST",
+        body: JSON.stringify(newSource)
+      });
+      setNewSource({
+        slug: "",
+        sourceType: "google-calendar",
+        displayName: "",
+        color: "#2563eb",
+        uploadToken: generateUploadToken()
+      });
+      onChange();
+    } catch (err) {
+      setCreateError(err.message);
+    }
+  }
+
   return (
     <section className="settings-panel">
       <h2>Sources</h2>
+      <form className="source-create" onSubmit={createSource}>
+        <input
+          value={newSource.slug}
+          onChange={(event) => setNewSource({ ...newSource, slug: event.target.value })}
+          placeholder="source-slug"
+          autoComplete="off"
+        />
+        <input
+          value={newSource.displayName}
+          onChange={(event) => setNewSource({ ...newSource, displayName: event.target.value })}
+          placeholder="Display name"
+          autoComplete="off"
+        />
+        <input
+          value={newSource.sourceType}
+          onChange={(event) => setNewSource({ ...newSource, sourceType: event.target.value })}
+          placeholder="google-calendar"
+          autoComplete="off"
+        />
+        <input
+          type="color"
+          value={newSource.color}
+          onChange={(event) => setNewSource({ ...newSource, color: event.target.value })}
+          title="Source color"
+        />
+        <input
+          value={newSource.uploadToken}
+          onChange={(event) => setNewSource({ ...newSource, uploadToken: event.target.value })}
+          placeholder="Upload token"
+          autoComplete="off"
+        />
+        <button type="button" onClick={() => setNewSource({ ...newSource, uploadToken: generateUploadToken() })}>Regenerate token</button>
+        <button type="submit">Add source</button>
+        {createError ? <p className="error">{createError}</p> : null}
+      </form>
       {sources.map((source) => {
         const current = pending[source.slug] || {};
         return (

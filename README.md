@@ -5,7 +5,7 @@ Calendar Hub is a self-hosted calendar consolidation app. It receives calendar s
 The current working setup is:
 
 ```text
-Outlook Web JSON Extractor
+Calendar Web JSON Extractor
   -> Calendar Hub ingest API on Ubuntu VM
   -> PostgreSQL
   -> React web UI
@@ -238,6 +238,22 @@ In the Calendar Hub UI, open Settings and check:
 - event count
 - enabled state
 
+## Add Another Source
+
+Open Settings in the Calendar Hub UI and use the source form to create another source, for example:
+
+```text
+slug: personal-google
+source type: google-calendar
+display name: Personal Google
+color: #2563eb
+upload token: <generated token>
+```
+
+Use that slug and token in the matching provider section of the browser extension settings. Snapshot uploads remain source-specific, so Outlook and Google can coexist in the same event view.
+
+Calendar Hub accepts both the existing Outlook-shaped event summaries and native Google Calendar event fields such as `summary`, `iCalUID`, `start.dateTime`, `start.date`, `end.dateTime`, `end.date`, `hangoutLink`, and `conferenceData.entryPoints`.
+
 ## Rotate Upload Token
 
 Token rotation means replacing the bearer token used by a source adapter to upload snapshots.
@@ -245,7 +261,7 @@ Token rotation means replacing the bearer token used by a source adapter to uplo
 Current token locations:
 
 - VM: `~/calendar-hub/.env` -> `INITIAL_SOURCE_UPLOAD_TOKEN`
-- Outlook extension: `background.js` -> `CALENDAR_HUB_UPLOAD_TOKEN`
+- Browser extension: Calendar Hub settings page -> provider-specific upload token
 
 Generate new token:
 
@@ -261,17 +277,18 @@ nano .env
 docker compose up -d
 ```
 
-Apply in the Outlook extension:
+Apply in the browser extension:
 
-1. Update `CALENDAR_HUB_UPLOAD_TOKEN`.
-2. Rebuild the dev XPI:
+1. Open the extension Calendar Hub settings page.
+2. Replace the matching provider upload token.
+3. Rebuild the dev XPI:
 
 ```powershell
 cd D:\GIT\outlook-json-extractor
 .\package-dev.ps1
 ```
 
-3. Reinstall the XPI in Firefox Developer Edition.
+4. Reinstall the XPI in Firefox Developer Edition.
 
 Rotate immediately after accidental exposure. For routine use, every 30-90 days is reasonable.
 

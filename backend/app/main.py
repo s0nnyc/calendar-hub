@@ -28,6 +28,14 @@ class SourceUpdate(BaseModel):
     enabled: bool | None = None
 
 
+class SourceCreate(BaseModel):
+    slug: str
+    sourceType: str = "google-calendar"
+    displayName: str
+    color: str = "#2563eb"
+    uploadToken: str
+
+
 def init_db(settings: Settings) -> None:
     Base.metadata.create_all(bind=engine)
     with Session(engine) as db:
@@ -116,6 +124,39 @@ def update_source(
         source.enabled = payload.enabled
     db.commit()
     return {"ok": True}
+
+
+@app.post("/api/sources")
+def create_source(
+    payload: SourceCreate,
+    _: Annotated[str, Depends(require_user)],
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    slug = payload.slug.strip()
+    display_name = payload.displayName.strip()
+    upload_token = payload.uploadToken.strip()
+    if not slug or not display_name or not upload_token:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Slug, display name, and upload token are required")
+    existing = db.scalar(select(Source).where(Source.slug == slug))
+    if existing:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Source slug already exists")
+    source = Source(
+        slug=slug,
+        source_type=payload.sourceType.strip() or "google-calendar",
+        display_name=display_name,
+        color=payload.color or "#2563eb",
+        upload_token_hash=hash_token(upload_token),
+    )
+    db.add(source)
+    db.commit()
+    return {
+        "ok": True,
+        "slug": source.slug,
+        "sourceType": source.source_type,
+        "displayName": source.display_name,
+        "color": source.color,
+        "enabled": source.enabled,
+    }
 
 
 @app.get("/api/events")
