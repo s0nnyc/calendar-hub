@@ -44,6 +44,28 @@ function dateTimeLabel(value) {
   return new Date(value).toLocaleString();
 }
 
+function readableTextColor(backgroundColor) {
+  const hex = String(backgroundColor || "").replace("#", "").trim();
+  if (!/^[0-9a-f]{6}$/i.test(hex)) {
+    return "#ffffff";
+  }
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.58 ? "#111827" : "#ffffff";
+}
+
+function eventColorStyle(event) {
+  const backgroundColor = event.sourceColor || "#2563eb";
+  return {
+    backgroundColor,
+    borderColor: backgroundColor,
+    color: readableTextColor(backgroundColor),
+    "--event-accent": backgroundColor
+  };
+}
+
 function generateUploadToken() {
   const bytes = new Uint8Array(32);
   window.crypto.getRandomValues(bytes);
@@ -181,7 +203,7 @@ function Login({ onLogin }) {
 
 function EventBlock({ event, onSelect }) {
   return (
-    <button className="event-block" style={{ borderLeftColor: event.sourceColor }} onClick={() => onSelect(event)}>
+    <button className="event-block" style={eventColorStyle(event)} onClick={() => onSelect(event)}>
       <span className="event-time">
         {timeLabel(event.startsAt)} - {timeLabel(event.endsAt)}
       </span>
@@ -218,7 +240,7 @@ function DayView({ date, events, onSelect, selectedId, visibleStartHour, visible
     <section className="day-view">
       <div className="all-day-strip">
         {allDayEvents.length ? allDayEvents.map((event) => (
-          <button key={event.id} className="all-day-item" style={{ borderLeftColor: event.sourceColor }} onClick={() => onSelect(event)}>
+          <button key={event.id} className="all-day-item" style={eventColorStyle(event)} onClick={() => onSelect(event)}>
             <span>{event.title}</span>
           </button>
         )) : <span className="muted-small">No all-day events</span>}
@@ -260,8 +282,7 @@ function DayView({ date, events, onSelect, selectedId, visibleStartHour, visible
                   height: `${height}px`,
                   width: widthCalc,
                   left: leftCalc,
-                  borderLeftColor: event.sourceColor,
-                  "--event-accent": event.sourceColor
+                  ...eventColorStyle(event)
                 }}
                 aria-pressed={selectedId === event.id}
                 onClick={() => onSelect(event)}

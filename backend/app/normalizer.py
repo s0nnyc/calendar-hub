@@ -134,7 +134,11 @@ def find_join_url(raw: dict[str, Any]) -> str | None:
 
 
 def stable_fingerprint(raw: dict[str, Any]) -> str:
-    scrubbed = {key: value for key, value in raw.items() if key.lower() not in {"attendees", "requiredattendees", "optionalattendees"}}
+    scrubbed = {
+        key: value
+        for key, value in raw.items()
+        if key.lower() not in {"attendees", "requiredattendees", "optionalattendees", "rawlabel"}
+    }
     return hashlib.sha256(json.dumps(scrubbed, sort_keys=True, default=str).encode("utf-8")).hexdigest()
 
 
