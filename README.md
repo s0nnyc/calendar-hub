@@ -44,7 +44,7 @@ Access is private-first through Tailscale. Public HTTPS can be added later.
 - Work well as a mobile Progressive Web App.
 - Accept push-based calendar snapshots from browser extensions or other source adapters.
 - Keep the source model reusable for multiple calendar accounts.
-- Avoid storing attendees by default.
+- Keep attendees out of normalized event rows; source adapters control which fields are retained in raw snapshots.
 - Keep the database disposable: the latest source snapshot can rebuild the active view.
 
 ## Non-Goals For The MVP
@@ -322,7 +322,7 @@ environment variable and pass its name with `--token-env`.
 - VM access should use SSH keys.
 - Access is private-first through Tailscale.
 - Logs should avoid event titles, descriptions, meeting links, and attendees.
-- Attendees are not persisted in the MVP.
+- Normalized event rows do not contain attendees. The latest raw snapshot is stored as received and can contain attendee data supplied by the adapter.
 
 Current private setup uses HTTP over Tailscale. That is acceptable for local/private testing, but HTTPS should be added later for defense in depth.
 
@@ -337,6 +337,11 @@ For the MVP:
 - Do not keep historical event archives.
 - Do not require database backups for correctness.
 - Make rebuild-from-latest-snapshot straightforward.
+
+The API does not strip attendee fields from the raw snapshot. Attendee names,
+email addresses, and other extra fields are retained if the source adapter sends
+them. Adapters must remove those fields before upload when they should not be
+stored. The synthetic portfolio demo contains no attendee data.
 
 ## Repository Hygiene
 

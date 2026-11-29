@@ -129,7 +129,10 @@ updated_at
 last_seen_at
 ```
 
-Attendees must not be persisted in the MVP.
+Normalized event rows do not contain attendees. The latest raw snapshot is
+stored as received, including any attendee fields supplied by the adapter.
+The API does not remove those fields; adapters must omit them before upload
+when attendee data should not be retained.
 
 ## Ingest Semantics
 
