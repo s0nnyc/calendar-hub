@@ -2,6 +2,8 @@
 
 Calendar Hub is a self-hosted calendar consolidation app. It receives calendar snapshots from source adapters, stores the latest active event state, and presents a private web calendar.
 
+Licensed under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.
+
 ## Synthetic Portfolio Demo
 
 No Outlook/Google account, company data, private extractor, or existing `.env` is required.
