@@ -6,7 +6,10 @@ This document captures the intended MVP architecture for Calendar Hub.
 
 Calendar Hub is a single-user, self-hosted calendar consolidation app. It is designed for cases where normal provider APIs may not be available, so calendar sources can push snapshots into a central server.
 
-The first source is Outlook Web via a browser extension. Future sources should be added through adapters that produce the same clean snapshot schema.
+The backend accepts Outlook-shaped and Google-shaped snapshots. Provider/browser
+extraction runs in external adapters; it is not part of this repository. The
+included synthetic adapters exercise the same authenticated API with fictional
+data. See [the demo guide](DEMO.md) for the runnable boundary and diagram.
 
 ## Core Requirements
 
@@ -68,7 +71,7 @@ The MVP does not need a separate customer/company entity. If multiple clients or
 
 ## Snapshot Ingest Contract
 
-Planned endpoint:
+Implemented endpoint:
 
 ```http
 POST /api/sources/{sourceSlug}/snapshots
@@ -136,12 +139,36 @@ For a valid snapshot:
 2. Validate payload shape.
 3. Store or replace the latest raw snapshot for that source.
 4. Normalize events.
-5. Drop attendees before persistence.
+5. Keep attendees out of normalized event rows. The latest raw payload is stored
+   as received; adapters must remove attendees before upload if raw retention
+   must exclude them too. The synthetic demo never includes attendees.
 6. Hide cancelled events.
 7. Hide declined events if the source indicates declined status.
-8. Replace active events for that source within the uploaded snapshot window.
+8. Replace all active events for that source. The uploaded snapshot is
+   authoritative for the entire active source view, including when its window changes.
 
 The server should accept arbitrary source windows. The first Outlook target window is previous month, current month, and next month.
+
+Snapshot ordering and validation:
+
+- `generatedAt`, or the legacy `receivedAt` alias, is required and must have an
+  explicit UTC offset. Adapters must keep their clocks synchronized and retain
+  that timestamp when retrying the same snapshot.
+- Older snapshots return HTTP 409. An identical replay with the same timestamp
+  returns success without changing event IDs. Changed content at the same
+  timestamp returns 409; generate a newer snapshot for a real update.
+- A PostgreSQL row lock on the source serializes uploads, including concurrent
+  first uploads where no latest-snapshot row exists yet.
+- Invalid metadata, malformed active events, duplicate active event IDs, invalid
+  date ranges, and fields exceeding database limits return HTTP 400 before any
+  stored data is changed. Cancelled and declined events are intentionally omitted.
+- Offset-free event times use nested `start.timeZone` / `end.timeZone` or the
+  event's `timezone` / `timeZone`, using IANA names. Explicit UTC offsets take
+  precedence. Legacy event times with neither zone nor offset use UTC.
+- Unknown zones and nonexistent or ambiguous local DST times return HTTP 400.
+  Adapters must supply an explicit offset to disambiguate repeated local times.
+- The raw snapshot is retained as supplied; JSON text must be valid Unicode
+  without null characters, and numbers must be finite for PostgreSQL JSONB.
 
 ## Data Retention
 
@@ -164,13 +191,16 @@ Separate concerns:
 
 Admin username and password should be configured through environment variables for the MVP.
 
+Initial-source settings bootstrap a new source. Its stored upload token hash
+remains authoritative after rotation through the UI; startup never resets it to
+the environment's bootstrap token.
+
 ## UI
 
 MVP screens:
 
 - Login.
 - Day timeline.
-- Week view.
 - Event detail page.
 - Source settings.
 

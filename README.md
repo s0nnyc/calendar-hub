@@ -2,6 +2,29 @@
 
 Calendar Hub is a self-hosted calendar consolidation app. It receives calendar snapshots from source adapters, stores the latest active event state, and presents a private web calendar.
 
+## Synthetic Portfolio Demo
+
+No Outlook/Google account, company data, private extractor, or existing `.env` is required.
+With Python 3.10+ and Docker Compose v2 installed, run from a fresh checkout:
+
+```bash
+python scripts/demo.py start
+```
+
+Open `http://localhost:5174`. Read the generated login in `data/demo.env`.
+The demo uses its own Compose project, PostgreSQL volume, generated credentials,
+and loopback ports. It does not use the normal deployment configuration.
+
+```bash
+python scripts/demo.py update  # move, remove and add today's Studio events
+python scripts/demo.py load    # restore baseline, regenerate relative to today
+python scripts/demo.py verify  # authenticated HTTP integration checks
+python scripts/demo.py stop    # stop demo; keep its database and credentials
+```
+
+See [the demo guide](docs/DEMO.md) for the presentation script, clean installation
+checks, desktop/mobile browser tests, and the boundary between Hub and adapters.
+
 The current working setup is:
 
 ```text
@@ -181,6 +204,20 @@ docker compose exec backend python -m app.seed /tmp/latest.json --source work-ou
 
 For the current Outlook extractor source, replace `work-outlook` with the source slug configured in `.env`.
 
+The importer calls the running HTTP API at `http://localhost:8000`; the backend
+must be healthy. It uses `INITIAL_SOURCE_UPLOAD_TOKEN` for the initial source.
+For another source, provide its own token through an environment variable and
+name that variable with `--token-env` (never put a token in a command argument):
+
+```bash
+# OTHER_SOURCE_TOKEN must already be set in the shell environment.
+docker compose exec -e OTHER_SOURCE_TOKEN backend python -m app.seed /tmp/latest.json --source personal-google --token-env OTHER_SOURCE_TOKEN
+```
+
+Use `--base-url` when importing into an API at another address. The CLI reads
+process environment variables; Docker Compose supplies them from the deployment's
+configuration. It does not read a host `.env` by itself.
+
 Real snapshots can contain proprietary event details. Do not commit them.
 
 ## Snapshot Upload API
@@ -215,6 +252,13 @@ Expected response:
 ```json
 {"ok":true}
 ```
+
+Snapshots must include `generatedAt` (or legacy `receivedAt`) with an explicit
+UTC offset. Older timestamps return HTTP 409. An exact replay at the same
+timestamp succeeds without replacing events; different content at that timestamp
+returns 409. Malformed snapshots and duplicate active event IDs return HTTP 400
+without changing the previously accepted snapshot. See the
+[ingest semantics](docs/ARCHITECTURE.md#ingest-semantics) for timezone rules.
 
 ## Verify Extension Ingest
 
@@ -258,39 +302,16 @@ Calendar Hub accepts both the existing Outlook-shaped event summaries and native
 
 Token rotation means replacing the bearer token used by a source adapter to upload snapshots.
 
-Current token locations:
+1. Sign in to Calendar Hub and open Settings.
+2. For the source, generate a new upload token, copy it, and click Save.
+3. Set the same token in the external adapter's provider configuration.
+4. Upload a fresh snapshot to confirm the adapter can authenticate.
 
-- VM: `~/calendar-hub/.env` -> `INITIAL_SOURCE_UPLOAD_TOKEN`
-- Browser extension: Calendar Hub settings page -> provider-specific upload token
-
-Generate new token:
-
-```powershell
-[Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).TrimEnd('=').Replace('+','-').Replace('/','_')
-```
-
-Apply on VM:
-
-```bash
-cd ~/calendar-hub
-nano .env
-docker compose up -d
-```
-
-Apply in the browser extension:
-
-1. Open the extension Calendar Hub settings page.
-2. Replace the matching provider upload token.
-3. Rebuild the dev XPI:
-
-```powershell
-cd D:\GIT\outlook-json-extractor
-.\package-dev.ps1
-```
-
-4. Reinstall the XPI in Firefox Developer Edition.
-
-Rotate immediately after accidental exposure. For routine use, every 30-90 days is reasonable.
+The token hash stored in PostgreSQL is authoritative and survives restarts.
+`INITIAL_SOURCE_UPLOAD_TOKEN` is used only when creating the initial source in a
+new database. Changing that environment variable does not rotate an existing
+source. For CLI imports after rotation, put the current token in a separate
+environment variable and pass its name with `--token-env`.
 
 ## Security Model
 

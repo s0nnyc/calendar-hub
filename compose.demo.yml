@@ -1,0 +1,51 @@
+# Standalone demo stack. Never merges with docker-compose.yml or reads .env.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: calendar_hub_demo
+      POSTGRES_USER: calendar_hub_demo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python scripts/demo.py start}
+    volumes:
+      - demo-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U calendar_hub_demo -d calendar_hub_demo"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    build: ./backend
+    env_file: ./data/demo.env
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: calendar_hub_demo
+      DB_USER: calendar_hub_demo
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8001:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5174:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  demo-postgres:

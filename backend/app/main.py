@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.config import Settings, get_settings
 from app.db import Base, engine, get_db
 from app.models import Event, LatestSnapshot, Source
-from app.normalizer import normalize_events, snapshot_generated_at, snapshot_window, source_type
+from app.normalizer import normalize_events, snapshot_generated_at, snapshot_window, source_type, validate_snapshot_json
 from app.security import clear_session_cookie, hash_token, require_user, set_session_cookie, verify_token
 
 app = FastAPI(title="Calendar Hub")
@@ -54,7 +54,8 @@ def init_db(settings: Settings) -> None:
         else:
             source.display_name = source.display_name or settings.initial_source_display_name
             source.color = source.color or settings.initial_source_color
-            source.upload_token_hash = token_hash
+            # Environment configuration bootstraps a new source only. A token
+            # rotated through Settings must survive every subsequent restart.
         db.commit()
 
 
@@ -217,7 +218,7 @@ def ingest_snapshot(
     authorization: Annotated[str | None, Header()] = None,
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    source = db.scalar(select(Source).where(Source.slug == source_slug))
+    source = db.scalar(select(Source).where(Source.slug == source_slug).with_for_update())
     token = bearer_token(authorization)
     if not source or not token or not verify_token(token, source.upload_token_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid upload token")
@@ -237,11 +238,31 @@ def ingest_snapshot(
     if len(raw_events) > MAX_EVENTS_PER_SNAPSHOT:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Too many events in snapshot")
 
-    window_start, window_end = snapshot_window(payload)
-    generated_at = snapshot_generated_at(payload)
-    normalized = normalize_events(payload)
+    try:
+        if type(payload.get("schemaVersion", 1)) is not int or payload.get("schemaVersion", 1) != 1:
+            raise ValueError("Unsupported snapshot schemaVersion")
+        validate_snapshot_json(payload)
+        window_start, window_end = snapshot_window(payload)
+        generated_at = snapshot_generated_at(payload)
+        kind = source_type(payload)
+        normalized = normalize_events(payload)
+    except (ValueError, OverflowError) as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
 
     latest = db.scalar(select(LatestSnapshot).where(LatestSnapshot.source_id == source.id))
+    result = {
+        "ok": True, "sourceSlug": source.slug, "acceptedEvents": len(normalized),
+        "windowStart": window_start, "windowEnd": window_end,
+    }
+    # Locking the parent source serializes concurrent uploads, including the
+    # first upload where a latest_snapshots row does not yet exist.
+    if latest and latest.generated_at:
+        if generated_at < latest.generated_at:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Snapshot is older than the latest accepted snapshot")
+        if generated_at == latest.generated_at:
+            if payload == latest.payload:
+                return result
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Snapshot timestamp already belongs to different content")
     if not latest:
         latest = LatestSnapshot(source_id=source.id, payload=payload)
         db.add(latest)
@@ -250,7 +271,7 @@ def ingest_snapshot(
     latest.window_start = window_start
     latest.window_end = window_end
 
-    source.source_type = source_type(payload)
+    source.source_type = kind
     source.last_snapshot_at = generated_at
     source.last_success_at = datetime.now(timezone.utc)
     source.last_event_count = len(normalized)
@@ -264,10 +285,4 @@ def ingest_snapshot(
         db.add(Event(source_id=source.id, **event))
     db.commit()
 
-    return {
-        "ok": True,
-        "sourceSlug": source.slug,
-        "acceptedEvents": len(normalized),
-        "windowStart": window_start,
-        "windowEnd": window_end,
-    }
+    return result

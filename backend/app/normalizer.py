@@ -1,8 +1,31 @@
 import hashlib
 import json
+import math
 import re
 from datetime import datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+
+def validate_snapshot_json(payload: dict[str, Any]) -> None:
+    """Reject JSON values PostgreSQL JSONB cannot retain, including extra fields."""
+    pending: list[Any] = [payload]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            pending.extend(value.keys())
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+        elif isinstance(value, str):
+            if "\x00" in value:
+                raise ValueError("Snapshot text must not contain null characters")
+            try:
+                value.encode("utf-8")
+            except UnicodeEncodeError:
+                raise ValueError("Snapshot text must contain valid Unicode") from None
+        elif isinstance(value, float) and not math.isfinite(value):
+            raise ValueError("Snapshot numbers must be finite")
 
 
 def first_present(*values: Any) -> Any:
@@ -12,45 +35,82 @@ def first_present(*values: Any) -> Any:
     return None
 
 
-def parse_dt(value: Any) -> datetime | None:
+def parse_dt(value: Any, timezone_name: str | None = None) -> datetime | None:
     if not value:
         return None
     if isinstance(value, dict):
+        timezone_name = value.get("timeZone") or value.get("timezone") or timezone_name
         value = first_present(value.get("dateTime"), value.get("datetime"), value.get("date"))
         if not value:
             return None
     if isinstance(value, datetime):
-        return value
-    text = str(value)
-    if text.endswith("Z"):
-        text = text[:-1] + "+00:00"
-    try:
-        parsed = datetime.fromisoformat(text)
-    except ValueError:
-        return None
+        parsed = value
+    else:
+        if not isinstance(value, str):
+            return None
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    zone = timezone.utc
+    if timezone_name:
+        if not isinstance(timezone_name, str):
+            raise ValueError("Timezone must be an IANA timezone name")
+        try:
+            zone = ZoneInfo(timezone_name)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError("Unknown IANA timezone") from None
     if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=timezone.utc)
+        local = parsed.replace(tzinfo=zone)
+        # Wall-clock times in DST gaps do not exist. Repeated fall-back times
+        # need an explicit UTC offset rather than silently choosing an occurrence.
+        roundtrip = local.astimezone(timezone.utc).astimezone(zone).replace(tzinfo=None)
+        if roundtrip != parsed:
+            raise ValueError("Local time does not exist; supply a valid time with UTC offset")
+        if local.utcoffset() != parsed.replace(tzinfo=zone, fold=1).utcoffset():
+            raise ValueError("Local time is ambiguous; supply an explicit UTC offset")
+        return local
     return parsed
 
 
 def snapshot_window(payload: dict[str, Any]) -> tuple[datetime | None, datetime | None]:
-    window = payload.get("window") or payload.get("syncWindow") or {}
-    return parse_dt(window.get("start")), parse_dt(window.get("end"))
+    window = first_present(payload.get("window"), payload.get("syncWindow"))
+    if window is None:
+        return None, None
+    if not isinstance(window, dict):
+        raise ValueError("Snapshot window must be an object")
+    start, end = parse_dt(window.get("start")), parse_dt(window.get("end"))
+    if not start or not end or start >= end:
+        raise ValueError("Snapshot window must contain valid start and end timestamps, with end after start")
+    return start, end
 
 
-def snapshot_generated_at(payload: dict[str, Any]) -> datetime | None:
-    return parse_dt(payload.get("generatedAt") or payload.get("receivedAt"))
+def snapshot_generated_at(payload: dict[str, Any]) -> datetime:
+    value = payload.get("generatedAt") or payload.get("receivedAt")
+    if not isinstance(value, str):
+        raise ValueError("Snapshot generatedAt is required")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError("Snapshot generatedAt must be a valid timestamp with UTC offset") from None
+    if parsed.tzinfo is None:
+        raise ValueError("Snapshot generatedAt must include a UTC offset")
+    return parsed.astimezone(timezone.utc)
 
 
 def source_type(payload: dict[str, Any]) -> str:
     source = payload.get("source")
     if isinstance(source, dict):
-        return str(source.get("type") or "outlook-web")
-    return str(source or "outlook-web")
+        source = source.get("type")
+    if source is None:
+        return "outlook-web"
+    if not isinstance(source, str) or not source.strip() or len(source) > 80:
+        raise ValueError("Snapshot source type must be a nonempty string of at most 80 characters")
+    return source
 
 
 def event_identity(raw: dict[str, Any]) -> str:
-    for key in ("sourceEventKey", "key", "uid", "id", "iCalUId"):
+    for key in ("sourceEventKey", "key", "id", "uid", "iCalUId", "iCalUID"):
         value = raw.get(key)
         if value:
             return str(value)
@@ -143,13 +203,29 @@ def stable_fingerprint(raw: dict[str, Any]) -> str:
 
 
 def normalize_event(raw: dict[str, Any]) -> dict[str, Any] | None:
+    for key in ("subject", "summary", "title", "Subject", "description", "bodyPreview", "body",
+                "joinUrl", "join_url", "onlineMeetingUrl", "hangoutLink", "webLink", "htmlLink",
+                "timezone", "timeZone", "sourceEventKey", "key", "id", "uid", "iCalUId", "iCalUID",
+                "status", "freeBusyType"):
+        if raw.get(key) is not None and not isinstance(raw[key], str):
+            raise ValueError(f"Event {key} must be text")
+    for key in ("isAllDay", "IsAllDay", "isCancelled", "IsCancelled"):
+        if raw.get(key) is not None and not isinstance(raw[key], bool):
+            raise ValueError(f"Event {key} must be a boolean")
+    conference = raw.get("conferenceData")
+    if conference is not None:
+        if not isinstance(conference, dict) or not isinstance(conference.get("entryPoints", []), list):
+            raise ValueError("Event conferenceData must contain an entryPoints array")
+        if any(not isinstance(entry, dict) for entry in conference.get("entryPoints", [])):
+            raise ValueError("Event conference entry points must be objects")
     if is_cancelled(raw) or is_declined(raw):
         return None
 
-    starts_at = parse_dt(raw.get("start") or raw.get("Start"))
-    ends_at = parse_dt(raw.get("end") or raw.get("End"))
-    if not starts_at or not ends_at:
-        return None
+    tz_name = event_timezone(raw)
+    starts_at = parse_dt(raw.get("start") or raw.get("Start"), tz_name)
+    ends_at = parse_dt(raw.get("end") or raw.get("End"), tz_name)
+    if not starts_at or not ends_at or ends_at.astimezone(timezone.utc) <= starts_at.astimezone(timezone.utc):
+        raise ValueError("Active events must have valid start and end timestamps, with end after start")
 
     source_event_id = event_identity(raw)
     title = str(raw.get("subject") or raw.get("summary") or raw.get("title") or raw.get("Subject") or "(Untitled)")
@@ -164,7 +240,7 @@ def normalize_event(raw: dict[str, Any]) -> dict[str, Any] | None:
         and bool(end_value.get("date"))
     )
 
-    return {
+    event = {
         "source_event_id": source_event_id,
         "source_uid": str(source_uid) if source_uid else None,
         "dedupe_key": hashlib.sha256(dedupe_base.encode("utf-8")).hexdigest(),
@@ -175,20 +251,39 @@ def normalize_event(raw: dict[str, Any]) -> dict[str, Any] | None:
         "organizer_name": organizer_name(raw),
         "starts_at": starts_at,
         "ends_at": ends_at,
-        "timezone": event_timezone(raw),
+        "timezone": tz_name,
         "is_all_day": bool(raw.get("isAllDay") or raw.get("IsAllDay") or is_google_all_day),
         "status": raw.get("status") or raw.get("freeBusyType"),
         "raw_fingerprint": stable_fingerprint(raw),
     }
+    limits = {"source_event_id": 512, "source_uid": 512, "title": 500,
+              "location": 500, "organizer_name": 300, "timezone": 120, "status": 80}
+    for key in (*limits, "description", "join_url"):
+        value = event[key]
+        if value is not None and (not isinstance(value, str) or "\x00" in value):
+            raise ValueError(f"Event {key} must be text without null characters")
+        if value is not None and key in limits and len(value) > limits[key]:
+            raise ValueError(f"Event {key} exceeds {limits[key]} characters")
+    return event
 
 
 def normalize_events(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    events = payload.get("events") or []
+    events = payload.get("events")
+    if not isinstance(events, list):
+        raise ValueError("Snapshot events must be an array")
     normalized: list[dict[str, Any]] = []
-    for raw in events:
+    seen: set[str] = set()
+    for index, raw in enumerate(events):
         if not isinstance(raw, dict):
-            continue
-        event = normalize_event(raw)
+            raise ValueError(f"Event at index {index} must be an object")
+        try:
+            event = normalize_event(raw)
+        except ValueError as exc:
+            raise ValueError(f"Event at index {index}: {exc}") from None
         if event:
+            identity = event["source_event_id"]
+            if identity in seen:
+                raise ValueError(f"Duplicate event identifier at index {index}")
+            seen.add(identity)
             normalized.append(event)
     return normalized

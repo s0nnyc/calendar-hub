@@ -1,0 +1,56 @@
+name: Clean demo installation
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      regression-postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: regression
+          POSTGRES_PASSWORD: regression-test-only
+          POSTGRES_DB: calendar_hub_test
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U regression -d calendar_hub_test"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Fresh containers and synthetic adapters
+        run: python scripts/demo.py start
+      - name: API and importer integration checks through nginx
+        run: python scripts/demo.py verify
+      - name: Backend regression tests with real PostgreSQL
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://regression:regression-test-only@localhost:55432/calendar_hub_test
+        run: |
+          python -m pip install -r backend/requirements-dev.txt
+          cd backend
+          python -m unittest discover -s tests -v
+      - name: Install locked frontend dependencies and browser
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Desktop and mobile UI checks
+        working-directory: frontend
+        run: |
+          npm test
+          npm run test:demo
+      - name: Stop demo containers
+        if: always()
+        run: python scripts/demo.py stop
